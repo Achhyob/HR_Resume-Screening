@@ -1,0 +1,41 @@
+Python
+
+pycache/
+*.py[cod]
+*$py.class
+
+Django
+
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+Environment variables
+
+.env
+.venv
+venv/
+ENV/
+env/
+
+Media files (User uploads)
+
+media/
+!media/.gitkeep
+
+Static files (Collected)
+
+staticfiles/
+
+IDEs
+
+.vscode/
+.idea/
+.DS_Store
+
+AI Models (Optional: Uncomment if models are too large for git)
+
+*.pkl
+
+*.joblib

@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+
+{% block title %}Find a Job{% endblock %}
+
+{% block content %}
+<div class="flex flex-col lg:flex-row gap-8">
+    
+    <div class="w-full lg:w-80 flex-shrink-0 space-y-6">
+        
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+            <h2 class="font-bold text-gray-800 text-lg">Hello, {{ user.username }}</h2>
+            <p class="text-sm text-gray-500">Good luck with your job hunt!</p>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 sticky top-24">
+            <h3 class="font-bold text-gray-800 mb-4 flex items-center justify-between">
+                My Applications
+                <span class="bg-indigo-100 text-indigo-600 text-xs px-2 py-1 rounded-full" id="appCount">0</span>
+            </h3>
+            
+            <div id="myApplicationsList" class="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                <p class="text-sm text-gray-400 italic">Loading status...</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex-1">
+        <h1 class="text-2xl font-bold text-gray-800 mb-6">Recommended Jobs</h1>
+        <div id="jobGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6">
+            <div class="col-span-full text-center py-12 text-gray-400">Loading opportunities...</div>
+        </div>
+    </div>
+</div>
+
+<div id="applyModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden flex items-center justify-center z-50 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 relative max-h-[90vh] overflow-y-auto">
+        <button onclick="document.getElementById('applyModal').classList.add('hidden')" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+        <h3 class="text-xl font-bold text-gray-800 mb-1">Apply for <span id="modalJobTitle" class="text-indigo-600">Job</span></h3>
+        <p class="text-sm text-gray-500 mb-6">Please upload your details and resume.</p>
+
+        <form id="applyForm" class="space-y-4" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" id="jobIdInput" name="job">
+            <div class="grid grid-cols-2 gap-4">
+                <input type="text" name="full_name" placeholder="Full Name" required class="w-full bg-gray-50 border rounded-lg px-3 py-2 outline-none">
+                <input type="text" name="phone" placeholder="Phone" required class="w-full bg-gray-50 border rounded-lg px-3 py-2 outline-none">
+            </div>
+            <input type="email" name="email" placeholder="Email" required class="w-full bg-gray-50 border rounded-lg px-3 py-2 outline-none">
+            <textarea name="address" placeholder="Address" rows="2" required class="w-full bg-gray-50 border rounded-lg px-3 py-2 outline-none"></textarea>
+            
+            <div class="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Resume</label>
+                <input type="file" name="resume" accept=".pdf,.doc,.docx" required class="w-full text-sm text-gray-500">
+            </div>
+            <div class="p-3 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Cover Letter</label>
+                <input type="file" name="cover_letter" accept=".pdf,.doc,.docx" class="w-full text-sm text-gray-500">
+            </div>
+
+            <button type="submit" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition">Submit Application</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    const bgColors = ['bg-orange-50', 'bg-green-50', 'bg-purple-50', 'bg-blue-50', 'bg-pink-50'];
+
+    // 1. Fetch Available Jobs
+    async function loadJobs() {
+        try {
+            const res = await fetch('/api/jobs/');
+            const jobs = await res.json();
+            const grid = document.getElementById('jobGrid');
+            
+            if (jobs.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center py-12 text-gray-500">No jobs available.</div>';
+                return;
+            }
+
+            grid.innerHTML = jobs.map((job, index) => {
+                const color = bgColors[index % bgColors.length];
+                const deadlineText = job.deadline ? `Deadline: ${new Date(job.deadline).toLocaleDateString()}` : 'Open';
+                
+                return `
+                <div class="bg-white rounded-[20px] p-6 shadow-sm border border-gray-100 flex flex-col justify-between h-full hover:shadow-md transition">
+                    <div class="${color} p-4 rounded-xl mb-4">
+                        <div class="flex justify-between items-start mb-1">
+                            <span class="bg-white/60 px-2 py-1 rounded text-[10px] font-bold uppercase text-gray-600">${job.job_type}</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-gray-900 leading-tight">${job.title}</h3>
+                    </div>
+                    <div class="space-y-2 mb-6 px-1">
+                        <div class="text-sm text-gray-600"><i class="fas fa-map-marker-alt w-5 text-gray-400"></i> ${job.location}</div>
+                        <div class="text-sm text-gray-600"><i class="fas fa-clock w-5 text-gray-400"></i> ${deadlineText}</div>
+                    </div>
+                    <button onclick="openApplyModal(${job.id}, '${job.title}')" class="bg-black text-white text-sm font-bold px-6 py-3 rounded-xl w-full hover:bg-gray-800 transition">
+                        Apply Now
+                    </button>
+                </div>`;
+            }).join('');
+        } catch (e) { console.error(e); }
+    }
+
+    // 2. Fetch My Applications (New Feature)
+    async function loadMyApplications() {
+        try {
+            const res = await fetch('/api/applications/');
+            const apps = await res.json();
+            const list = document.getElementById('myApplicationsList');
+            document.getElementById('appCount').innerText = apps.length;
+
+            if (apps.length === 0) {
+                list.innerHTML = '<p class="text-sm text-gray-400">You haven\'t applied to any jobs yet.</p>';
+                return;
+            }
+
+            list.innerHTML = apps.map(app => {
+                // Status Color Logic
+                let statusColor = 'bg-gray-100 text-gray-600'; // Default: Applied
+                if (app.status === 'INTERVIEW') statusColor = 'bg-blue-100 text-blue-700';
+                if (app.status === 'HIRED') statusColor = 'bg-green-100 text-green-700';
+                if (app.status === 'REJECTED') statusColor = 'bg-red-100 text-red-700';
+
+                return `
+                <div class="p-3 rounded-xl border border-gray-100 bg-gray-50 hover:bg-white hover:shadow-sm transition">
+                    <div class="flex justify-between items-start">
+                        <h4 class="font-bold text-gray-800 text-sm">${app.job_title}</h4>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${statusColor}">${app.status}</span>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Applied: ${new Date(app.applied_at).toLocaleDateString()}</p>
+                </div>`;
+            }).join('');
+        } catch (e) { console.error(e); }
+    }
+
+    function openApplyModal(id, title) {
+        document.getElementById('jobIdInput').value = id;
+        document.getElementById('modalJobTitle').innerText = title;
+        document.getElementById('applyModal').classList.remove('hidden');
+    }
+
+    document.getElementById('applyForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        const res = await fetch('/api/applications/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken },
+            body: formData
+        });
+
+        if (res.ok) {
+            alert('Application Sent!');
+            document.getElementById('applyModal').classList.add('hidden');
+            this.reset();
+            loadMyApplications(); // Refresh the sidebar list immediately
+        } else {
+            const err = await res.json();
+            if(err.non_field_errors) alert("You have already applied for this job.");
+            else alert("Error sending application.");
+        }
+    });
+
+    loadJobs();
+    loadMyApplications();
+</script>
+{% endblock %}
